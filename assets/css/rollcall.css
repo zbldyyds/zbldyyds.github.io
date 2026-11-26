@@ -76,6 +76,36 @@
     animation: rcPop 0.28s ease;
 }
 
+/* ---------- 滚轮动画 ---------- */
+
+.rc-reel {
+    width: 100%;
+    height: 76px;
+    overflow: hidden;
+    transition: filter 0.4s ease;
+    /* 上下渐隐，伪装成老虎机的观察窗 */
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 26%, #000 74%, transparent);
+    mask-image: linear-gradient(180deg, transparent 0, #000 26%, #000 74%, transparent);
+}
+
+.rc-reel.is-fast {
+    filter: blur(1.3px);
+}
+
+.rc-reel-strip {
+    will-change: transform;
+}
+
+.rc-reel-item {
+    display: grid;
+    place-items: center;
+    height: 76px; /* 改这里记得同步 spinReel 里的兜底格高 */
+    font-size: clamp(30px, 6vw, 44px);
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #e3e8ec;
+}
+
 /* ---------- 控制区 ---------- */
 
 .rc-controls {
@@ -117,6 +147,15 @@
     background: var(--green);
     border-color: var(--green);
     color: #06130c;
+}
+
+.rc-btn-primary:disabled,
+.rc-btn-primary:disabled:hover {
+    opacity: 0.55;
+    background: var(--green-dim);
+    border-color: var(--green);
+    color: var(--green);
+    cursor: default;
 }
 
 /* ---------- 不重复开关 ---------- */
