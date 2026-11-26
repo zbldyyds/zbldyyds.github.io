@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="assets/css/base.css">
     <link rel="stylesheet" href="assets/css/rollcall.css">
+    <link rel="stylesheet" href="assets/css/ai.css">
 </head>
 <body>
     <div class="topbar">
@@ -44,6 +45,9 @@
                 <div class="rc-stage">
                     <div class="rc-display" id="display">
                         <span class="rc-placeholder" id="placeholder">点下方按钮开始</span>
+                        <div class="rc-reel" id="reel" hidden>
+                            <div class="rc-reel-strip" id="reelStrip"></div>
+                        </div>
                         <span class="rc-result" id="result" hidden></span>
                     </div>
 
@@ -105,8 +109,11 @@
         var pickBtn = document.getElementById("pick");
         var uniqueBox = document.getElementById("unique");
         var meta = document.getElementById("meta");
+        var reel = document.getElementById("reel");
+        var reelStrip = document.getElementById("reelStrip");
 
         var pool = [];
+        var spinning = false;
 
         function resetPool() {
             pool = STUDENTS.filter(function (name) {
@@ -115,17 +122,25 @@
             meta.textContent = "名单 " + STUDENTS.length + " 人 · 待抽 " + pool.length + " 人";
         }
 
+        function showNotice(text) {
+            placeholder.hidden = true;
+            result.hidden = false;
+            result.textContent = text;
+            result.classList.add("rc-done");
+        }
+
         function draw() {
+            if (spinning) {
+                return;
+            }
             if (pool.length === 0) {
                 resetPool();
                 if (pool.length === 0) { /* 名单里所有人权重都是 0，没有可抽的人 */
-                    result.textContent = "名单为空，检查一下 WEIGHTS";
-                    result.classList.add("rc-done");
+                    showNotice("名单为空，检查一下 WEIGHTS");
                     return;
                 }
                 if (uniqueBox.checked) {
-                    result.textContent = "都抽完啦，重新开始";
-                    result.classList.add("rc-done");
+                    showNotice("都抽完啦，重新开始");
                     return;
                 }
             }
@@ -138,12 +153,12 @@
                 return w;
             });
 
-            var r = Math.random() * total;
             if (total === 0) { /* 候选池里所有人权重都是 0 */
-                result.textContent = "名单为空，检查一下 WEIGHTS";
-                result.classList.add("rc-done");
+                showNotice("名单为空，检查一下 WEIGHTS");
                 return;
             }
+
+            var r = Math.random() * total;
             var idx = pool.length - 1;
             for (var i = 0; i < pool.length; i++) {
                 r -= weights[i];
@@ -157,19 +172,106 @@
                 pool.splice(idx, 1);
             }
 
+            spinReel(name);
+        }
+
+        /* ---------- 滚轮动画：结果藏在最后一格，让名字先飞一会儿 ---------- */
+
+        function fillStrip(winner) {
+            /* 前面 24 格全是随机路人，中签的那位固定压轴 */
+            var candidates = STUDENTS.filter(function (name) {
+                return weightOf(name) > 0;
+            });
+
+            reelStrip.innerHTML = "";
+            for (var i = 0; i < 24; i++) {
+                var item = document.createElement("div");
+                item.className = "rc-reel-item";
+                item.textContent = candidates[Math.floor(Math.random() * candidates.length)];
+                reelStrip.appendChild(item);
+            }
+
+            var last = document.createElement("div");
+            last.className = "rc-reel-item";
+            last.textContent = winner;
+            reelStrip.appendChild(last);
+        }
+
+        function spinReel(winner) {
+            spinning = true;
+            pickBtn.disabled = true;
+            uniqueBox.disabled = true;
+
+            fillStrip(winner);
             placeholder.hidden = true;
-            result.hidden = false;
-            result.textContent = name;
-            result.classList.remove("rc-done");
-            result.classList.remove("rc-anim");
-            void result.offsetWidth; /* 重置动画，让每次抽取都有弹出效果 */
-            result.classList.add("rc-anim");
-            meta.textContent = "名单 " + STUDENTS.length + " 人 · 待抽 " + pool.length + " 人";
+            result.hidden = true;
+            reel.hidden = false;
+
+            var duration = 2500 + Math.round(Math.random() * 800); /* 时长每次略不同，多一分悬念 */
+            var finished = false;
+
+            function reveal() {
+                if (finished) {
+                    return;
+                }
+                finished = true;
+
+                reelStrip.style.transition = "none";
+                reelStrip.style.transform = "translateY(0)";
+                reel.classList.remove("is-fast");
+                reel.hidden = true;
+
+                result.hidden = false;
+                result.textContent = winner;
+                result.classList.remove("rc-done");
+                result.classList.remove("rc-anim");
+                void result.offsetWidth; /* 重置动画，让每次落定都有弹出效果 */
+                result.classList.add("rc-anim");
+
+                meta.textContent = "名单 " + STUDENTS.length + " 人 · 待抽 " + pool.length + " 人";
+                spinning = false;
+                pickBtn.disabled = false;
+                uniqueBox.disabled = false;
+            }
+
+            /* 先无过渡归零，等浏览器排完版再挂减速曲线滚向最后一格 */
+            reelStrip.style.transition = "none";
+            reelStrip.style.transform = "translateY(0)";
+            reel.classList.remove("is-fast");
+
+            requestAnimationFrame(function () {
+                requestAnimationFrame(function () {
+                    var itemH = 76;
+                    if (reelStrip.firstElementChild) {
+                        itemH = Math.round(reelStrip.firstElementChild.getBoundingClientRect().height) || 76;
+                    }
+                    var offset = (reelStrip.children.length - 1) * itemH;
+
+                    reelStrip.style.transition = "transform " + duration + "ms cubic-bezier(0.12, 0.72, 0.18, 1)";
+                    reelStrip.style.transform = "translateY(-" + offset + "px)";
+
+                    reel.classList.add("is-fast"); /* 前半程带点动态模糊，快停下时自己淡掉 */
+                    setTimeout(function () {
+                        reel.classList.remove("is-fast");
+                    }, Math.round(duration * 0.45));
+                });
+            });
+
+            /* 只挂 strip 自己的 transform 过渡，blur 在外层容器上不会误触发 */
+            reelStrip.addEventListener("transitionend", function (event) {
+                if (event.propertyName === "transform") {
+                    reveal();
+                }
+            }, { once: true });
+            setTimeout(reveal, duration + 900); /* 兜底：切后台收不到 transitionend 也能落定 */
         }
 
         pickBtn.addEventListener("click", draw);
         uniqueBox.addEventListener("change", resetPool);
         resetPool();
     </script>
+
+    <script src="assets/js/ai-core.js"></script>
+    <script src="assets/js/ai-widget.js"></script>
 </body>
 </html>
